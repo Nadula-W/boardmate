@@ -209,18 +209,11 @@ function add(g, x, u) {
               .sort()
               .filter((k) => k <= i.month)
               .pop()
-          ] === a,
+          ] >= a + g.items.filter((t) => t.kind === "contribution" &&
+            t.payer === u && t.month === i.month &&
+            ["pending", "confirmed"].includes(t.status))
+            .reduce((total, t) => total + t.amount, 0),
         "Check month and amount",
-      );
-      check(
-        !g.items.some(
-          (t) =>
-            t.kind === i.kind &&
-            t.payer === u &&
-            t.month === i.month &&
-            t.status !== "rejected",
-        ),
-        "Already submitted",
       );
       i.status = "pending";
       break;

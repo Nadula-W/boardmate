@@ -177,6 +177,11 @@ async function save(g, opts) {
 }
 async function handle(op, x, u, opts) {
   let { profile: me } = await users.findOne({ _id: u }, opts);
+  if (op === "picture" && [me.avatar, me.qr].filter(Boolean).includes(x.key)) {
+    const image = await pictures.findOne({ _id: x.key }, opts);
+    check(image, "Image unavailable");
+    return { url: image.url };
+  }
   if (op === "profile") {
     for (let [k, len] of Object.entries({
       name: 45,

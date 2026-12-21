@@ -204,7 +204,7 @@ function App() {
         {label}
         <select
           value={f[k] || ""}
-          onChange={(e) => update({ [k]: e.target.value })}
+          onChange={(e) => update({ [k]: e.target.value, ...(k === "month" ? { value: undefined } : {}) })}
         >
           {Object.entries(opts).map(([a, b]) => (
             <option key={a} value={a}>
@@ -355,11 +355,14 @@ function App() {
     active.find(
       (i) => i.kind === "contribution" && i.payer === id && i.month === mm,
     );
-  const collected = due(mo).filter(
-    (id) => contribution(id, mo)?.status === "confirmed",
-  ).length;
+  const contributed = (id: string, mm: string, pendingToo = false) =>
+    active.filter((i) => i.kind === "contribution" && i.payer === id && i.month === mm &&
+      (i.status === "confirmed" || (pendingToo && i.status === "pending")))
+      .reduce((total, i) => total + i.amount, 0);
+  const remaining = (id: string, mm: string) => Math.max(0, fee(mm) - contributed(id, mm, true));
+  const collected = due(mo).filter((id) => contributed(id, mo) >= fee(mo)).length;
   const unpaid = months.filter(
-    (mm) => due(mm).includes(u) && !contribution(u, mm),
+    (mm) => due(mm).includes(u) && remaining(u, mm) > 0,
   );
   const checkable = (i: Bag) =>
     i.status === "pending" && (i.kind === "payment" ? i.to === u : admin);
@@ -385,7 +388,9 @@ function App() {
   const empty = (s: string) => <p className="empty">{s}</p>;
   const avatar = (id: string) => (
     <span className={"avatar tone" + (Object.keys(m).indexOf(id) % 5)}>
-      {(m[id]?.name || me.name).slice(0, 2).toUpperCase()}
+      {(id === u ? me : m[id])?.avatar ? (
+        <Picture id={g?.id || ""} code={(id === u ? me : m[id]).avatar} />
+      ) : (m[id]?.name || me.name).slice(0, 2).toUpperCase()}
     </span>
   );
   function entry(i: Bag) {
@@ -863,6 +868,7 @@ function App() {
                 {field("Display name", "name")}
                 {field("Phone (optional)", "phone", "tel", { required: false })}
                 {upload("Profile picture (optional)", "avatar")}
+                {f.avatar && <Picture id={g?.id || ""} code={f.avatar} />}
                 <h3>Bank details</h3>
                 <p>
                   These details and your QR are visible to members of your
@@ -931,6 +937,7 @@ function App() {
                 {selectedBranch === OTHER_OPTION &&
                   field("Branch name", "branchOther")}
                 {upload("Payment QR image", "qr")}
+                {f.qr && <Picture id={g?.id || ""} code={f.qr} />}
               </>,
               "Save profile",
             )}
@@ -999,10 +1006,10 @@ function App() {
         return dataForm(
           () =>
             save("add", {
-              title: "Monthly contribution",
+              title: "Monthly boarding fee",
               kind: "contribution",
               month: f.month,
-              amount: fee(f.month),
+              amount: cents(f.value ?? remaining(u, f.month) / 100),
               receipt: f.receipt,
             }),
           <>
@@ -1012,12 +1019,23 @@ function App() {
               Object.fromEntries(unpaid.map((mm) => [mm, monthName(mm)])),
             )}
             <h3>
-              Pay {money(fee(f.month))} to {name(g.owner)}
+              Monthly boarding fee: {money(remaining(u, f.month))} remaining
             </h3>
             <p>
               Transfer outside BoardMate or pay cash, then submit for
               verification.
             </p>
+            <p>Pay {name(g.owner)}. You can pay in parts, for example Rs. 7,000 now and Rs. 1,000 later.</p>
+            {summary("Monthly fee", fee(f.month))}
+            {summary("Confirmed payments", contributed(u, f.month))}
+            {summary("Awaiting confirmation", contributed(u, f.month, true) - contributed(u, f.month))}
+            <label>
+              Amount paid (Rs.)
+              <input type="number" required min="0.01" step="0.01"
+                max={remaining(u, f.month) / 100}
+                value={f.value ?? remaining(u, f.month) / 100}
+                onChange={(e) => update({ value: e.target.value })} />
+            </label>
             {bank(g.owner)}
             {upload("Receipt (optional)", "receipt")}
           </>,
@@ -1261,7 +1279,7 @@ function App() {
                   </section>
                   {fundCard}
                 </div>
-                {dueNotice}
+                {box("Monthly boarding fee transfer", <>{bank(g.owner)}{dueNotice}</>)}
                 {low && (
                   <button className="notice" onClick={() => change("Fund")}>
                     Low fund balance · {money(l.fund - l.reserved)} available
@@ -1401,6 +1419,7 @@ function App() {
                   )}
                   {fundCard}
                 </div>
+                {box("Monthly boarding fee transfer", <>{bank(g.owner)}{dueNotice}</>)}
                 {box(
                   "Contributions · " + monthName(mo),
                   due(mo).length
@@ -1411,17 +1430,16 @@ function App() {
                             className="row"
                             key={id}
                             onClick={() =>
-                              i
-                                ? popup("Entry details", i)
-                                : id === u
-                                  ? popup("Contribution", { month: mo })
-                                  : popup("Member", m[id])
+                              id === u && remaining(id, mo) > 0
+                                ? popup("Contribution", { month: mo })
+                                : i ? popup("Entry details", i) : popup("Member", m[id])
                             }
                           >
                             {avatar(id)}
                             <span className="grow">{name(id)}</span>
                             <small>
-                              {i?.status ||
+                              {contributed(id, mo) >= fee(mo) ? "Paid" : contributed(id, mo, true) > 0
+                                ? `${money(contributed(id, mo))} confirmed ? ${money(remaining(id, mo))} remaining` :
                                 (mo + "-" + String(g.day).padStart(2, "0") <
                                 today
                                   ? "Overdue"
@@ -1623,11 +1641,15 @@ function App() {
 function Picture({ id, code }: { id: string; code: string }) {
   const [url, set] = state("");
   useEffect(() => {
+    let live = true;
+    set("");
+    if (code.startsWith("data:image/")) { set(code); return; }
     api("picture", { id, key: code })
-      .then((r) => set(r.url))
-      .catch(() => set(""));
+      .then((r) => { if (live) set(r.url); })
+      .catch(() => { if (live) set(""); });
+    return () => { live = false; };
   }, [id, code]);
-  return url ? <img className="picture" src={url} /> : null;
+  return url ? <img className="picture" src={url} alt="Uploaded photo or payment QR" /> : null;
 }
 createRoot(document.getElementById("root")!).render(<App />);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");

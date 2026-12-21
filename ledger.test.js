@@ -23,3 +23,22 @@ test("monthly repeats catch up once and stop before overdrawing the fund", () =>
   assert.deepEqual(g.repeats, {});
   assert.equal(ledger(g).fund, 100);
 });
+
+
+test("monthly boarding fees accept installments and reserve pending amounts", () => {
+  const { add, month } = require("./ledger");
+  const mm = month();
+  const g = { joined: { a: mm }, inactive: [], fees: { [mm]: 800000 }, items: [] };
+  const submit = (amount) => add(g, { title: "Monthly boarding fee", kind: "contribution", month: mm, amount }, "a");
+  const first = submit(700000);
+  g.items.push(first);
+  assert.throws(() => submit(100001), /Check month and amount/);
+  const second = submit(100000);
+  g.items.push(second);
+  assert.throws(() => submit(1), /Check month and amount/);
+  first.status = "confirmed";
+  second.status = "confirmed";
+  assert.equal(ledger(g).fund, 800000);
+  second.status = "rejected";
+  assert.equal(submit(100000).amount, 100000);
+});
