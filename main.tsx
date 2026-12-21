@@ -32,8 +32,10 @@ import {
   Clock3,
 } from "lucide-react";
 import "./main.css";
+import { bankBranches } from "./bank-directory";
 type Bag = Record<string, any>;
 type Transfer = { from: string; to: string; amount: number };
+const OTHER_OPTION = "__other";
 const money = (c: number) =>
   "Rs. " +
   (c / 100).toLocaleString("en-US", {
@@ -842,10 +844,21 @@ function App() {
           </>
         );
       case "My profile":
+        const bankOptions = Object.keys(bankBranches);
+        const selectedBank = f.bank || "";
+        const selectedBranches = bankBranches[selectedBank] || [];
+        const selectedBranch = f.branch || "";
         return (
           <>
             {dataForm(
-              () => save("profile", f),
+              () =>
+                save("profile", {
+                  ...f,
+                  bank:
+                    f.bank === OTHER_OPTION ? f.bankOther : f.bank,
+                  branch:
+                    f.branch === OTHER_OPTION ? f.branchOther : f.branch,
+                }),
               <>
                 {field("Display name", "name")}
                 {field("Phone (optional)", "phone", "tel", { required: false })}
@@ -857,8 +870,66 @@ function App() {
                 </p>
                 {field("Account holder", "holder")}
                 {field("Account number", "account")}
-                {field("Bank", "bank")}
-                {field("Branch", "branch")}
+                <label>
+                  Bank
+                  <select
+                    required
+                    value={selectedBank}
+                    onChange={(e) =>
+                      update({
+                        bank: e.target.value,
+                        bankOther: "",
+                        branch: "",
+                        branchOther: "",
+                      })
+                    }
+                  >
+                    <option value="">Select a bank</option>
+                    {!bankOptions.includes(selectedBank) &&
+                      selectedBank !== OTHER_OPTION &&
+                      selectedBank && (
+                        <option value={selectedBank}>{selectedBank}</option>
+                      )}
+                    {bankOptions.map((bankName) => (
+                      <option key={bankName} value={bankName}>
+                        {bankName}
+                      </option>
+                    ))}
+                    <option value={OTHER_OPTION}>Other / not listed</option>
+                  </select>
+                </label>
+                {selectedBank === OTHER_OPTION &&
+                  field("Bank name", "bankOther")}
+                <label>
+                  Branch
+                  <select
+                    required
+                    value={selectedBranch}
+                    onChange={(e) =>
+                      update({
+                        branch: e.target.value,
+                        branchOther: "",
+                      })
+                    }
+                  >
+                    <option value="">Select a branch</option>
+                    {!selectedBranches.includes(selectedBranch) &&
+                      selectedBranch !== OTHER_OPTION &&
+                      selectedBranch && (
+                        <option value={selectedBranch}>
+                          {selectedBranch}
+                        </option>
+                      )}
+                    {selectedBranches.map((branchName) => (
+                      <option key={branchName} value={branchName}>
+                        {branchName}
+                      </option>
+                    ))}
+                    <option value={OTHER_OPTION}>Other / not listed</option>
+                  </select>
+                </label>
+                {selectedBranch === OTHER_OPTION &&
+                  field("Branch name", "branchOther")}
                 {upload("Payment QR image", "qr")}
               </>,
               "Save profile",

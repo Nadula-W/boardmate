@@ -25,6 +25,8 @@ The fund manager completes their profile including a bank-provided QR image and 
 
 The owner is the default fund recipient. Admins can verify contributions, including their own, and mark claims reimbursed. Everyone in a group can see expenses, receipts, member details and QR images, and can record purchases on behalf of others. Use trusted groups. Personal debts refer to member-to-member balances and are group-visible. Sample houses cannot invite other people. Do not enter bank login credentials.
 
+The profile form includes a built-in Sri Lankan bank list and common branch choices. Use “Other / not listed” to enter a bank or branch that is not included.
+
 ## Daily use
 
 - Choose Add expense. Personal money divides a purchase among selected people. Equal, exact, percentage and weighted splits support a payer outside the split. Rounding is distributed in cents. Common fund deducts once without creating personal debts. Reimburse from fund reserves available money until an admin records reimbursement or rejects the request.
